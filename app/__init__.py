@@ -13,3 +13,7 @@ load_config_files(app)
 print (" * Environment:", app.env)
 # set the secret key after configuration is set up
 app.secret_key = app.config['secret_key']
+
+######### Blueprints #########
+from app.controllers import main_bp as main_bp
+app.register_blueprint(main_bp)
