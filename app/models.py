@@ -1,11 +1,12 @@
 from peewee import *
 
 
-class GitHubData(BaseModel):
-    rawData = TextField()
+class baseModel(Model):
+    class Meta:
+        database = mainDB
 
 
-class GitHubRepository(GitHubData):
+class GitHubRepository(baseModel):
     githubId = BigIntegerField(primary_key=True)
     name = CharField()
     fullName = CharField(unique=True)
@@ -13,15 +14,17 @@ class GitHubRepository(GitHubData):
     private = BooleanField(default=False)
     createdAt = DateTimeField()
     updatedAt = DateTimeField()
+    rawData = TextField()
 
 
-class GitHubUser(GitHubData):
+class GitHubUser(baseModel):
     githubId = BigIntegerField(primary_key=True)
     username = CharField(index=True)
     avatarUrl = TextField(null=True)
+    rawData = TextField()
 
 
-class RepositoryContributor(BaseModel):
+class RepositoryContributor(baseModel):
     repository = ForeignKeyField(GitHubRepository)
     user = ForeignKeyField(GitHubUser)
     contributions = IntegerField(default=0)
@@ -32,13 +35,14 @@ class RepositoryContributor(BaseModel):
         )
 
 
-class GitHubCommit(GitHubData):
+class GitHubCommit(baseModel):
     repository = ForeignKeyField(GitHubRepository)
     author = ForeignKeyField(GitHubUser, null=True)
     sha = CharField()
     message = TextField()
     authoredAt = DateTimeField(index=True)
     committedAt = DateTimeField(index=True)
+    rawData = TextField()
 
     class Meta:
         indexes = (
@@ -46,7 +50,7 @@ class GitHubCommit(GitHubData):
         )
 
 
-class GitHubIssue(GitHubData):
+class GitHubIssue(baseModel):
     githubId = BigIntegerField(primary_key=True)
     repository = ForeignKeyField(GitHubRepository)
     author = ForeignKeyField(GitHubUser, null=True)
@@ -56,6 +60,7 @@ class GitHubIssue(GitHubData):
     createdAt = DateTimeField(index=True)
     updatedAt = DateTimeField(index=True)
     closedAt = DateTimeField(null=True, index=True)
+    rawData = TextField()
 
     class Meta:
         indexes = (
@@ -63,7 +68,7 @@ class GitHubIssue(GitHubData):
         )
 
 
-class GitHubPullRequest(GitHubData):
+class GitHubPullRequest(baseModel):
     githubId = BigIntegerField(primary_key=True)
     repository = ForeignKeyField(GitHubRepository)
     author = ForeignKeyField(GitHubUser, null=True)
@@ -80,6 +85,7 @@ class GitHubPullRequest(GitHubData):
     updatedAt = DateTimeField(index=True)
     closedAt = DateTimeField(null=True)
     mergedAt = DateTimeField(null=True, index=True)
+    rawData = TextField()
 
     class Meta:
         indexes = (
@@ -87,15 +93,16 @@ class GitHubPullRequest(GitHubData):
         )
 
 
-class GitHubReview(GitHubData):
+class GitHubReview(baseModel):
     githubId = BigIntegerField(primary_key=True)
     pullRequest = ForeignKeyField(GitHubPullRequest)
     reviewer = ForeignKeyField(GitHubUser, null=True)
     state = CharField()
     submittedAt = DateTimeField(null=True, index=True)
+    rawData = TextField()
 
 
-class IssueResolution(BaseModel):
+class IssueResolution(baseModel):
     issue = ForeignKeyField(GitHubIssue)
     pullRequest = ForeignKeyField(GitHubPullRequest)
     assignee = ForeignKeyField(GitHubUser)
@@ -104,4 +111,20 @@ class IssueResolution(BaseModel):
     class Meta:
         indexes = (
             (("issue", "pullRequest", "assignee"), True),
+        )
+
+
+class GitHubSync(baseModel):
+    scopeKey = CharField()
+    dataType = CharField()
+
+    coveredFrom = DateTimeField(null=True)
+    coveredThrough = DateTimeField(null=True)
+    lastSuccessfulSync = DateTimeField(null=True)
+
+    status = CharField(default="pending")
+
+    class Meta:
+        indexes = (
+            (("scopeKey", "dataType"), True),
         )
