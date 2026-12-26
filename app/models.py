@@ -20,7 +20,6 @@ class baseModel(Model):
 class GitHubRepository(baseModel):
     githubId = BigIntegerField(primary_key=True)
     name = CharField()
-    fullName = CharField(unique=True)
     defaultBranch = CharField()
     private = BooleanField(default=False)
     createdAt = DateTimeField()
@@ -45,85 +44,28 @@ class RepositoryContributor(baseModel):
             (("repository", "user"), True),
         )
 
+class UserSprintHistory(baseModel):
+    user = ForeignKeyField(GitHubUser, backref="sprintHistory")
+    startDate = DateField()
+    endDate = DateField()
 
-class GitHubCommit(baseModel):
-    repository = ForeignKeyField(GitHubRepository)
-    author = ForeignKeyField(GitHubUser, null=True)
-    sha = CharField()
-    message = TextField()
-    authoredAt = DateTimeField(index=True)
-    committedAt = DateTimeField(index=True)
-    rawData = TextField()
-
-    class Meta:
-        indexes = (
-            (("repository", "sha"), True),
-        )
-
-
-class GitHubIssue(baseModel):
-    githubId = BigIntegerField(primary_key=True)
-    repository = ForeignKeyField(GitHubRepository)
-    author = ForeignKeyField(GitHubUser, null=True)
-    number = IntegerField()
-    title = CharField()
-    state = CharField()
-    createdAt = DateTimeField(index=True)
-    updatedAt = DateTimeField(index=True)
-    closedAt = DateTimeField(null=True, index=True)
-    rawData = TextField()
+    # Development
+    commits = JSONField(default=list)
+    issueCreated = JSONField(default=list)
+    issueSolved = JSONField(default=list)
+    pullRequestsCreated = JSONField(default=list)
+    pullRequestsMergedByUser = JSONField(default=list)
+    pullRequestsReviewed = JSONField(default=list)
+    pullRequestComments = JSONField(default=list)
+    reviewComments = JSONField(default=list)
+    reviewsRequested = JSONField(default=list)
 
     class Meta:
-        indexes = (
-            (("repository", "number"), True),
+        primary_key = CompositeKey(
+            "user",
+            "startDate",
+            "endDate"
         )
-
-
-class GitHubPullRequest(baseModel):
-    githubId = BigIntegerField(primary_key=True)
-    repository = ForeignKeyField(GitHubRepository)
-    author = ForeignKeyField(GitHubUser, null=True)
-    mergedBy = ForeignKeyField(
-        GitHubUser,
-        null=True,
-        backref="mergedPullRequests"
-    )
-
-    number = IntegerField()
-    title = CharField()
-    state = CharField()
-    createdAt = DateTimeField(index=True)
-    updatedAt = DateTimeField(index=True)
-    closedAt = DateTimeField(null=True)
-    mergedAt = DateTimeField(null=True, index=True)
-    rawData = TextField()
-
-    class Meta:
-        indexes = (
-            (("repository", "number"), True),
-        )
-
-
-class GitHubReview(baseModel):
-    githubId = BigIntegerField(primary_key=True)
-    pullRequest = ForeignKeyField(GitHubPullRequest)
-    reviewer = ForeignKeyField(GitHubUser, null=True)
-    state = CharField()
-    submittedAt = DateTimeField(null=True, index=True)
-    rawData = TextField()
-
-
-class IssueResolution(baseModel):
-    issue = ForeignKeyField(GitHubIssue)
-    pullRequest = ForeignKeyField(GitHubPullRequest)
-    assignee = ForeignKeyField(GitHubUser)
-    resolvedAt = DateTimeField(index=True)
-
-    class Meta:
-        indexes = (
-            (("issue", "pullRequest", "assignee"), True),
-        )
-
 
 class GitHubSync(baseModel):
     scopeKey = CharField()
