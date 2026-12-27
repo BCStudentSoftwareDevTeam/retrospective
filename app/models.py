@@ -16,7 +16,6 @@ class baseModel(Model):
     class Meta:
         database = mainDB
 
-
 class GitHubRepository(baseModel):
     githubId = BigIntegerField(primary_key=True)
     name = CharField()
@@ -24,42 +23,25 @@ class GitHubRepository(baseModel):
     private = BooleanField(default=False)
     createdAt = DateTimeField()
     updatedAt = DateTimeField()
-    rawData = TextField()
-
 
 class GitHubUser(baseModel):
     githubId = BigIntegerField(primary_key=True)
     username = CharField(index=True)
-    avatarUrl = TextField(null=True)
-    rawData = TextField()
-
-
-class RepositoryContributor(baseModel):
-    repository = ForeignKeyField(GitHubRepository)
-    user = ForeignKeyField(GitHubUser)
-    contributions = IntegerField(default=0)
-
-    class Meta:
-        indexes = (
-            (("repository", "user"), True),
-        )
+    url = TextField(null=True)
 
 class UserSprintHistory(baseModel):
     user = ForeignKeyField(GitHubUser, backref="sprintHistory")
     startDate = DateField()
     endDate = DateField()
-
-    # Development
-    commits = JSONField(default=list)
-    issueCreated = JSONField(default=list)
-    issueSolved = JSONField(default=list)
-    pullRequestsCreated = JSONField(default=list)
-    pullRequestsMergedByUser = JSONField(default=list)
-    pullRequestsReviewed = JSONField(default=list)
-    pullRequestComments = JSONField(default=list)
-    reviewComments = JSONField(default=list)
-    reviewsRequested = JSONField(default=list)
-
+    commits = IntegerField(default=0)
+    issueCreated = IntegerField(default=0)
+    issueSolved = IntegerField(default=0)
+    pullRequestsCreated = IntegerField(default=0)
+    pullRequestsMergedByUser = IntegerField(default=0)
+    pullRequestsReviewed = IntegerField(default=0)
+    pullRequestComments = IntegerField(default=0)
+    reviewComments = IntegerField(default=0)
+    reviewsRequested = IntegerField(default=0)
     class Meta:
         primary_key = CompositeKey(
             "user",
