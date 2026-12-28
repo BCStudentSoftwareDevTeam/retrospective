@@ -1,6 +1,11 @@
 import yaml
 import requests
 
+from datetime import datetime, timezone, timedelta
+from collections import defaultdict
+
+from app import app
+from app.models import mainDB, GitHubRepository, GitHubUser, UserSprintHistory, GitHubSync
 
 class GitHub:
     def __init__(self):
@@ -8,12 +13,34 @@ class GitHub:
             config = yaml.safe_load(f)
         
         self.token = config["github"]["token"]
-        self.organization = "BCStudentSoftwareDevTeam"
+        self.organization = config["github"]["organization"]
         self.baseUrl = "https://api.github.com"
         self.headers = {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json"
         }
+
+    def parseDateTime(self, value):
+        if value is None:
+            return None
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc).replace(tzinfo=None)
+
+    def syncRepositories(self):
+        repositories = self.getRepositories()
+        with mainDB.atomic():
+            for repo in repositories:
+                GitHubRepository.insert(githubId=repo["id"], name=repo["name"], defaultBranch=repo["default_branch"], private=repo["private"], createdAt=self.parseDateTime(repo["created_at"]), updatedAt=self.parseDateTime(repo["updated_at"])
+                ).on_conflict(preserve=[GitHubRepository.name, GitHubRepository.defaultBranch, GitHubRepository.private, GitHubRepository.updatedAt]
+                ).execute()
+
+    def syncMembers(self):
+        members = self.getMembers()
+
+        with mainDB.atomic():
+            for member in members:
+                GitHubUser.insert(githubId=member["id"], username=member["login"], url=member["html_url"]
+                ).on_conflict(preserve=[GitHubUser.username, GitHubUser.url]
+                ).execute()
 
     def pullData(self, endpoint, **params):
         url = f"{self.baseUrl}/{endpoint}"
