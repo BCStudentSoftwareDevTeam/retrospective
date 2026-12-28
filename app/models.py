@@ -49,7 +49,7 @@ class UserSprintHistory(baseModel):
             "endDate"
         )
 
-class GitHubSync(baseModel):
+class GitHubSyncStatus(baseModel):
     scopeKey = CharField()
     dataType = CharField()
 

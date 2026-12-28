@@ -4,8 +4,6 @@ import requests
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 
-from app import app
-from app.models import mainDB, GitHubRepository, GitHubUser, UserSprintHistory, GitHubSync
 
 class GitHub:
     def __init__(self):
@@ -19,28 +17,6 @@ class GitHub:
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json"
         }
-
-    def parseDateTime(self, value):
-        if value is None:
-            return None
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc).replace(tzinfo=None)
-
-    def syncRepositories(self):
-        repositories = self.getRepositories()
-        with mainDB.atomic():
-            for repo in repositories:
-                GitHubRepository.insert(githubId=repo["id"], name=repo["name"], defaultBranch=repo["default_branch"], private=repo["private"], createdAt=self.parseDateTime(repo["created_at"]), updatedAt=self.parseDateTime(repo["updated_at"])
-                ).on_conflict(preserve=[GitHubRepository.name, GitHubRepository.defaultBranch, GitHubRepository.private, GitHubRepository.updatedAt]
-                ).execute()
-
-    def syncMembers(self):
-        members = self.getMembers()
-
-        with mainDB.atomic():
-            for member in members:
-                GitHubUser.insert(githubId=member["id"], username=member["login"], url=member["html_url"]
-                ).on_conflict(preserve=[GitHubUser.username, GitHubUser.url]
-                ).execute()
 
     def pullData(self, endpoint, **params):
         url = f"{self.baseUrl}/{endpoint}"
@@ -93,3 +69,61 @@ class GitHub:
 
     def getReviewComments(self, repo, **params):
         return self.pullData(f"repos/{self.organization}/{repo}/pulls/comments", **params)
+
+    def initializeSprintMetrics(self):
+        return {
+            "commits": 0,
+            "issueCreated": 0,
+            "issueSolved": 0,
+            "pullRequestsCreated": 0,
+            "pullRequestsMergedByUser": 0,
+            "pullRequestsReviewed": 0,
+            "pullRequestComments": 0,
+            "reviewComments": 0,
+            "reviewsRequested": 0
+        }
+
+    def withinSprint(self, value, startDate, endDate):
+        if not value:
+            return False
+
+        activityDate = self.parseDateTime(value).date()
+
+        return startDate <= activityDate <= endDate
+
+    def collectCommits(self, repo, startDate, endDate, activity):
+        commits = self.getCommits(
+            repo,
+            since=f"{startDate}T00:00:00Z",
+            until=f"{endDate + timedelta(days=1)}T00:00:00Z"
+        )
+
+        for commit in commits:
+            author = commit.get("author")
+
+            if not author:
+                continue
+
+            userId = author["id"]
+            committedAt = commit["commit"]["committer"]["date"]
+
+            if userId in activity and self.withinSprint(
+                committedAt, startDate, endDate
+            ):
+                activity[userId]["commits"] += 1
+
+    def collectSprintActivity(self, startDate, endDate):
+        activity = {
+            user.githubId: self.initializeSprintMetrics()
+            for user in GitHubUser.select()
+        }
+
+        for repo in GitHubRepository.select():
+            self.collectCommits(
+                repo.name,
+                startDate,
+                endDate,
+                activity
+            )
+
+        return activity
