@@ -1,5 +1,5 @@
 from datetime import datetime, timezone, timedelta
-from app.models import GitHubUser, GitHubRepository
+from app.models import GitHubUser, GitHubRepository, mainDB, UserSprintHistory
 
 
 class Sprint:
@@ -52,7 +52,9 @@ class Sprint:
 
         for repo in GitHubRepository.select():
             self.collectCommits(repo.name)
-
+            self.collectIssues(repo.name)
+            self.collectPullRequests(repo.name)
+            self.collectReviewComments(repo.name)
         return self.activity
 
     def collectIssues(self, repo):
@@ -123,9 +125,40 @@ class Sprint:
         for comment in comments:
             author = comment.get("user")
 
-            if (
-                author
-                and author["id"] in self.activity
-                and self.withinSprint(comment["created_at"])
-            ):
+            if (author and author["id"] in self.activity and self.withinSprint(comment["created_at"]) ):
                 self.activity[author["id"]]["pullRequestComments"] += 1
+
+    def collectReviewComments(self, repo):
+        comments = self.github.getReviewComments( repo, since=f"{self.startDate}T00:00:00Z" )
+
+        for comment in comments:
+            author = comment.get("user")
+
+            if ( author and author["id"] in self.activity and self.withinSprint(comment["created_at"]) ):
+                self.activity[author["id"]]["reviewComments"] += 1
+
+    def collectReviewRequests(self, repo, pullNumber):
+        timeline = self.github.getPullRequestTimeline( repo, pullNumber )
+
+        for event in timeline:
+            if event.get("event") != "review_requested":
+                continue
+
+            if not self.withinSprint(event.get("created_at")):
+                continue
+
+            reviewer = event.get("requested_reviewer")
+
+            if reviewer and reviewer["id"] in self.activity:
+                self.activity[reviewer["id"]]["reviewsRequested"] += 1
+
+    def saveHistory(self):
+        activity = self.collectSprintActivity()
+
+        with mainDB.atomic():
+            for userId, metrics in activity.items():
+                UserSprintHistory.insert(user=userId, startDate=self.startDate, endDate=self.endDate, **metrics
+                ).on_conflict( preserve=[ getattr(UserSprintHistory, field) for field in metrics ]
+                ).execute()
+
+        return activity
