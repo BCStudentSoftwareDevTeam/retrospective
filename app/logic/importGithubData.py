@@ -65,3 +65,21 @@ class GitHub:
 
     def getReviewComments(self, repo, **params):
         return self.pullData(f"repos/{self.organization}/{repo}/pulls/comments", **params)
+
+    def getPullRequest(self, repo, pullNumber):
+        url = (
+            f"{self.baseUrl}/repos/{self.organization}/"
+            f"{repo}/pulls/{pullNumber}"
+        )
+
+        response = requests.get(url, headers=self.headers, timeout=30)
+        response.raise_for_status()
+        return response.json()
+
+    def getPullRequestComments(self, repo, pullNumber, **params):
+        return self.pullData(f"repos/{self.organization}/{repo}/issues/{pullNumber}/comments", **params)
+
+    def getPullRequestTimeline(self, repo, pullNumber, **params):
+        return self.pullData(f"repos/{self.organization}/{repo}/issues/{pullNumber}/timeline", **params)
+
+    
