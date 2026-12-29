@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from app.models import mainDB, GitHubRepository, GitHubUser
+from app.models import mainDB, GitHubRepository, GitHubUser, GitHubSyncStatus
 
 class GitHubSync:
     def __init__(self, github):
@@ -28,5 +28,36 @@ class GitHubSync:
                 ).execute()   
 
     def syncAll(self):
-        self.syncRepositories()
-        self.syncMembers()
+        self.sync( self.github.organization, "repositories", self.syncRepositories )
+        self.sync( self.github.organization, "members", self.syncMembers)
+
+    def sync(self, scopeKey, dataType, syncMethod, coveredFrom=None, coveredThrough=None):
+
+        status, created = GitHubSyncStatus.get_or_create( scopeKey=scopeKey, dataType=dataType)
+
+        status.status = "running"
+        status.save()
+        try:
+            result = syncMethod()
+            status.coveredFrom = coveredFrom
+            status.coveredThrough = coveredThrough
+            status.lastSuccessfulSync = datetime.now( timezone.utc).replace(tzinfo=None)
+            status.status = "completed"
+            status.save()
+            return result
+
+        except Exception:
+            status.status = "failed"
+            status.save()
+            raise
+
+    def syncSprint(self, sprint):
+        scopeKey = (
+            f"{self.github.organization}:"
+            f"{sprint.startDate}:{sprint.endDate}"
+        )
+
+        return self.sync( scopeKey=scopeKey, dataType="sprintHistory", syncMethod=sprint.saveHistory,
+            coveredFrom=datetime.combine( sprint.startDate, datetime.min.time()),
+            coveredThrough=datetime.combine( sprint.endDate, datetime.max.time())
+        )
