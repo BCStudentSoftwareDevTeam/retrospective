@@ -66,6 +66,9 @@ class GitHub:
     def getReviewComments(self, repo, **params):
         return self.pullData(f"repos/{self.organization}/{repo}/pulls/comments", **params)
 
+    def getPullRequestComments(self, repo, pullNumber, **params):
+        return self.pullData(f"repos/{self.organization}/{repo}/issues/{pullNumber}/comments", **params)
+
     def getPullRequest(self, repo, pullNumber):
         url = (
             f"{self.baseUrl}/repos/{self.organization}/"
