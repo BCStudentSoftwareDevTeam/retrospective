@@ -71,4 +71,61 @@ class Sprint:
                     if userId in self.activity:
                         self.activity[userId]["issueSolved"] += 1
 
-        
+    def collectPullRequests(self, repo):
+        pullRequests = self.github.getPullRequests(repo)
+
+        for pr in pullRequests:
+            author = pr.get("user")
+            pullNumber = pr["number"]
+
+            if (author and author["id"] in self.activity and self.withinSprint(pr["created_at"]) ):
+                self.activity[author["id"]]["pullRequestsCreated"] += 1
+
+            if self.withinSprint(pr.get("merged_at")):
+                details = self.github.getPullRequest(repo, pullNumber)
+
+                mergedBy = details.get("merged_by")
+
+                if mergedBy and mergedBy["id"] in self.activity:
+                    self.activity[mergedBy["id"]]["pullRequestsMergedByUser"] += 1
+
+            self.collectReviews(repo, pullNumber)
+            self.collectPullRequestComments(repo, pullNumber)
+            self.collectReviewRequests(repo, pullNumber)        
+
+    def collectReviews(self, repo, pullNumber):
+        reviews = self.github.getReviews(repo, pullNumber)
+        reviewers = set()
+
+        for review in reviews:
+            reviewer = review.get("user")
+
+            if not reviewer:
+                continue
+
+            if review["state"] == "PENDING":
+                continue
+
+            if self.withinSprint(review.get("submitted_at")):
+                reviewers.add(reviewer["id"])
+
+        for userId in reviewers:
+            if userId in self.activity:
+                self.activity[userId]["pullRequestsReviewed"] += 1
+
+    def collectPullRequestComments(self, repo, pullNumber):
+        comments = self.github.getPullRequestComments(
+            repo,
+            pullNumber,
+            since=f"{self.startDate}T00:00:00Z"
+        )
+
+        for comment in comments:
+            author = comment.get("user")
+
+            if (
+                author
+                and author["id"] in self.activity
+                and self.withinSprint(comment["created_at"])
+            ):
+                self.activity[author["id"]]["pullRequestComments"] += 1
