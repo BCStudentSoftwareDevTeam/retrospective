@@ -54,3 +54,21 @@ class Sprint:
             self.collectCommits(repo.name)
 
         return self.activity
+
+    def collectIssues(self, repo):
+        issues = self.github.getIssues(repo, since=f"{self.startDate}T00:00:00Z")
+
+        for issue in issues:
+            author = issue.get("user")
+
+            if (author and author["id"] in self.activity and self.withinSprint(issue["created_at"])):
+                self.activity[author["id"]]["issueCreated"] += 1
+
+            if (issue["state"] == "closed" and issue.get("state_reason") == "completed" and self.withinSprint(issue["closed_at"])):
+                for assignee in issue.get("assignees", []):
+                    userId = assignee["id"]
+
+                    if userId in self.activity:
+                        self.activity[userId]["issueSolved"] += 1
+
+        
