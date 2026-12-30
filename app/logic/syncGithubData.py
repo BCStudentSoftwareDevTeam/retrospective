@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 from app.models import mainDB, GitHubRepository, GitHubUser, GitHubSyncStatus
+from threading import Thread
+from flask import current_app
 
 class GitHubSync:
     def __init__(self, github):
@@ -85,3 +87,20 @@ class GitHubSync:
         for repository in sprint.repositories:
             self.syncRepositorySprint( sprint, repository, force=force)
         return sprint.getAggregatedActivity(excludedUsers=excludedUsers)
+
+    def syncInBackground(self):
+        application = current_app._get_current_object()
+
+        def backgroundSync():
+            with application.app_context():
+                try:
+                    with mainDB.connection_context():
+                        self.syncAll()
+                    application.logger.info("GitHub metadata synchronization completed.")
+                except Exception:
+                    application.logger.exception("GitHub metadata synchronization failed.")
+                finally:
+                    self.github.session.close()
+        thread = Thread(target=backgroundSync, daemon=True)
+        thread.start()
+        return thread

@@ -6,6 +6,7 @@ from app.models import GitHubRepository, GitHubUser
 from app.logic.importGithubData import GitHub
 from app.logic.syncGithubData import GitHubSync
 from app.logic.sprint import Sprint
+from app.models import GitHubSyncStatus
 
 @main_bp.route("/")
 @main_bp.route("/main/")
@@ -37,13 +38,40 @@ def getRetrospectiveOptions():
         .select()
         .order_by(GitHubUser.username)
     )
+    organization = current_app.config["github"]["organization"]
 
+    syncStatuses = list(
+        GitHubSyncStatus.select().where(
+            (GitHubSyncStatus.scopeKey == organization) &
+            (
+                GitHubSyncStatus.dataType.in_(
+                    ["repositories", "members"]
+                )
+            )
+        )
+    )
+
+    statuses = {
+        status.dataType: status.status
+        for status in syncStatuses
+    }
+
+    syncing = any(
+        statuses.get(dataType) in (None, "pending", "running")
+        for dataType in ["repositories", "members"]
+    )
+
+    syncFailed = any(
+        status == "failed"
+        for status in statuses.values()
+    )
     return jsonify({
         "timezone": config.get(
             "timezone",
             "America/New_York"
         ),
-
+        "syncing": syncing,
+        "syncFailed": syncFailed,
         "repositories": [
             {
                 "githubId": str(repository.githubId),
