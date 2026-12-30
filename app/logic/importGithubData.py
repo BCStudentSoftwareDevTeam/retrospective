@@ -1,9 +1,10 @@
 import yaml
 import requests
+from flask import current_app
 
 class GitHub:
     def __init__(self):
-        config = app.config["github"]
+        config = current_app.config["github"]
 
         self.token = config["token"]
         self.organization = config["organization"]

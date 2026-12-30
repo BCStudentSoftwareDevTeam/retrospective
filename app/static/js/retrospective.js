@@ -38,14 +38,86 @@ async function loadRetrospectiveOptions() {
         "/api/retrospective/options"
     );
 
+    const selectedRepositories = new Set(
+        getSelectedRepositories()
+    );
+
+    const excludedUsers = new Set(
+        getExcludedUsers()
+    );
+
+    const existingUsers = new Set(
+        contributors.map(user => user.githubId)
+    );
+
     repositories = data.repositories;
     contributors = data.contributors;
     timezone = data.timezone;
 
     populateRepositories();
     populateContributors();
+
+    document.querySelectorAll(
+        'input[name="repositories"]'
+    ).forEach(input => {
+        input.checked = selectedRepositories.has(input.value);
+    });
+
+    document.querySelectorAll(
+        'input[name="excludedUsers"]'
+    ).forEach(input => {
+        if (existingUsers.has(input.value)) {
+            input.checked = excludedUsers.has(input.value);
+        }
+    });
+
+    updateRepositoryCount();
+    updateContributorCount();
+
+    return data;
 }
 
+async function monitorGitHubSync() {
+    const syncButton = document.getElementById(
+        "syncGitHubButton"
+    );
+
+    const generateButton = document.getElementById(
+        "generateButton"
+    );
+
+    const data = await loadRetrospectiveOptions();
+
+    generateButton.disabled =
+        !repositories.length || !contributors.length;
+
+    if (data.syncFailed) {
+        syncButton.disabled = false;
+        syncButton.textContent = "Retry GitHub Sync";
+
+        showError("GitHub synchronization failed.");
+
+        return;
+    }
+
+    if (data.syncing) {
+        syncButton.disabled = true;
+        syncButton.textContent = "Synchronizing GitHub...";
+
+        setTimeout(() => {
+            monitorGitHubSync().catch(error => {
+                showError(error.message);
+
+                syncButton.disabled = false;
+                syncButton.textContent = "Sync GitHub Data";
+            });
+        }, 3000);
+
+    } else {
+        syncButton.disabled = false;
+        syncButton.textContent = "Sync GitHub Data";
+    }
+}
 
 async function syncGitHubData() {
     await requestData("/api/github/sync", {
@@ -1051,25 +1123,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Initial data loading
 
     try {
-        await loadRetrospectiveOptions();
-
-        // Populate the database if it is empty.
-
-        if (!repositories.length || !contributors.length) {
-            syncButton.textContent = "Synchronizing...";
-
-            await syncGitHubData();
-        }
-
+        await monitorGitHubSync();
+    
     } catch (error) {
         showError(error.message);
-
-    } finally {
+    
         syncButton.disabled = false;
-
         syncButton.textContent = "Sync GitHub Data";
-
-        generateButton.disabled =
-            !repositories.length || !contributors.length;
     }
 });
