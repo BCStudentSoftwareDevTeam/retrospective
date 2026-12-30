@@ -1,43 +1,53 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
 
     <title>SSDT Retrospective</title>
 
+    <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
           rel="stylesheet">
 
-    <link rel="stylesheet" href="/static/css/retrospective.css">
+    <!-- Retrospective CSS -->
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/retrospective.css') }}">
 </head>
 
 <body class="bg-light">
+
     <!-- Navigation Bar -->
     <nav class="nav bg-ssdt border-bottom px-4 py-2">
+
         <div class="d-flex gap-3 align-items-center">
-    
+
             <a class="navbar-brand" href="/">
-                <img src="/static/images/SSDT-logo-white.svg"
+                <img src="{{ url_for('static', filename='images/SSDT-logo-white.svg') }}"
                      alt="SSDT Logo"
                      width="100">
             </a>
-    
+
             <a class="nav-link text-white" href="/main/">
                 Retrospective
             </a>
-    
+
             <a class="nav-link text-white" href="#">
                 Download History
             </a>
-    
+
         </div>
+
     </nav>
+
 
     <main class="container py-4">
 
         <h1 class="mb-4">Retrospective</h1>
+
 
         <!-- Retrospective Configuration -->
         <section class="card p-4 mb-4">
@@ -62,12 +72,14 @@
 
                 </div>
 
+
                 <!-- Date and Time -->
                 <div class="row mb-3">
 
                     <div class="col-md-6 mb-3">
 
-                        <label for="startDateTime" class="form-label">
+                        <label for="startDateTime"
+                               class="form-label">
                             Start Date and Time
                         </label>
 
@@ -81,7 +93,8 @@
 
                     <div class="col-md-6 mb-3">
 
-                        <label for="endDateTime" class="form-label">
+                        <label for="endDateTime"
+                               class="form-label">
                             End Date and Time
                         </label>
 
@@ -99,6 +112,8 @@
 
                 </div>
 
+
+                <!-- Repository and Contributor Selection -->
                 <div class="row g-4 mb-4">
 
                     <!-- Repository Selection -->
@@ -118,7 +133,8 @@
                                id="repositorySearch"
                                placeholder="Search repositories">
 
-                        <div id="repositoryList" class="selection-list overflow-auto border rounded bg-white p-3">
+                        <div id="repositoryList"
+                             class="selection-list overflow-auto border rounded bg-white p-3">
                         </div>
 
                         <div class="d-flex gap-3 mt-2">
@@ -143,6 +159,7 @@
 
                     </fieldset>
 
+
                     <!-- Contributor Exclusions -->
                     <fieldset class="col-md-6">
 
@@ -160,7 +177,8 @@
                                id="contributorSearch"
                                placeholder="Search contributors">
 
-                        <div id="contributorList" class="selection-list overflow-auto border rounded bg-white p-3">
+                        <div id="contributorList"
+                             class="selection-list overflow-auto border rounded bg-white p-3">
                         </div>
 
                         <div class="d-flex gap-3 mt-2">
@@ -187,28 +205,49 @@
 
                 </div>
 
+
                 <!-- Error Message -->
                 <div id="formError"
                      class="alert alert-danger d-none"
                      role="alert">
                 </div>
 
-                <button type="submit"
-                        class="btn btn-primary"
-                        id="generateButton">
-                    Generate Retrospective
-                </button>
+
+                <!-- Form Actions -->
+                <div class="d-flex flex-wrap gap-2">
+
+                    <button type="submit"
+                            class="btn btn-primary"
+                            id="generateButton"
+                            disabled>
+                        Generate Retrospective
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            id="syncGitHubButton"
+                            disabled>
+                        Sync GitHub Data
+                    </button>
+
+                </div>
 
             </form>
 
         </section>
 
+
         <!-- Loading State -->
         <section id="loadingSection"
                  class="text-center py-5 d-none">
 
-            <div class="spinner-border text-primary" role="status">
-                <span class="visually-hidden">Loading</span>
+            <div class="spinner-border text-primary"
+                 role="status">
+
+                <span class="visually-hidden">
+                    Loading
+                </span>
+
             </div>
 
             <p class="text-secondary mt-3">
@@ -217,12 +256,15 @@
 
         </section>
 
+
         <!-- Retrospective Results -->
         <section id="resultsSection" class="d-none">
 
+            <!-- Report Information -->
             <div class="mb-4">
 
-                <h2 id="reportTitle" class="h3"></h2>
+                <h2 id="reportTitle" class="h3">
+                </h2>
 
                 <p id="reportDateRange"
                    class="text-secondary mb-2">
@@ -242,10 +284,12 @@
 
             </div>
 
+
             <!-- Overall Statistics -->
             <div class="row g-3 mb-4"
                  id="sprintSummary">
             </div>
+
 
             <!-- Metric Accordions -->
             <div class="accordion"
@@ -256,20 +300,22 @@
 
     </main>
 
+
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
     <!-- Bootstrap -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- Chart.js -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js">
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 
     <!-- Average Line Annotation Plugin -->
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js">
-    </script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.1.0/dist/chartjs-plugin-annotation.min.js"></script>
 
     <!-- Retrospective JavaScript -->
-    <script src="/static/js/retrospective.js"></script>
+    <script src="{{ url_for('static', filename='js/retrospective.js') }}"></script>
 
 </body>
+
 </html>

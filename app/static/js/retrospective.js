@@ -19,17 +19,30 @@ const charts = new Map();
 // API requests
 
 async function requestData(url, options = {}) {
-    const response = await fetch(url, options);
+    try {
+        const data = await $.ajax({
+            url: url,
+            type: options.method || "GET",
+            contentType: options.headers?.["Content-Type"],
+            dataType: "json",
+            data: options.body
+        });
 
-    const data = await response.json().catch(() => null);
+        if (!data || data.success === false) {
+            throw new Error(
+                data?.message || "Request failed."
+            );
+        }
 
-    if (!response.ok || !data || data.success === false) {
+        return data;
+
+    } catch (error) {
         throw new Error(
-            data?.message || `Request failed (${response.status}).`
+            error.responseJSON?.message ||
+            error.message ||
+            `Request failed (${error.status}).`
         );
     }
-
-    return data;
 }
 
 
