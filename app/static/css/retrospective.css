@@ -1,0 +1,56 @@
+:root {
+    --ssdt-primary: #253C6D;
+    --ssdt-primary-dark: #1C2E54;
+    --ssdt-average: #B77932;
+}
+
+/* SSDT branding */
+
+.bg-ssdt {
+    background-color: var(--ssdt-primary);
+}
+
+.text-ssdt {
+    color: var(--ssdt-primary);
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--ssdt-primary);
+    --bs-btn-border-color: var(--ssdt-primary);
+    --bs-btn-hover-bg: var(--ssdt-primary-dark);
+    --bs-btn-hover-border-color: var(--ssdt-primary-dark);
+    --bs-btn-active-bg: var(--ssdt-primary-dark);
+    --bs-btn-active-border-color: var(--ssdt-primary-dark);
+}
+
+.form-check-input:checked {
+    background-color: var(--ssdt-primary);
+    border-color: var(--ssdt-primary);
+}
+
+.accordion {
+    --bs-accordion-active-color: var(--ssdt-primary);
+    --bs-accordion-active-bg: #EEF2F8;
+}
+
+/* Scrollable selection lists */
+
+.selection-list {
+    height: 240px;
+}
+
+/* Chart sizing */
+
+.chart-container {
+    position: relative;
+    min-height: 280px;
+}
+
+/* Average reference line */
+
+.average-indicator {
+    display: inline-block;
+    width: 24px;
+    border-top: 2px dashed var(--ssdt-average);
+    vertical-align: middle;
+}

@@ -1,5 +1,6 @@
 from peewee import *
 from app import app
+import os
 
 def getMySQLDB():
     if os.environ.get("USING_CONTAINER", False):
@@ -31,8 +32,9 @@ class GitHubUser(baseModel):
 
 class UserSprintHistory(baseModel):
     user = ForeignKeyField(GitHubUser, backref="sprintHistory")
-    startDate = DateField()
-    endDate = DateField()
+    repository = ForeignKeyField(GitHubRepository, backref="sprintHistory")
+    startDate = DateTimeField()
+    endDate = DateTimeField()
     commits = IntegerField(default=0)
     issueCreated = IntegerField(default=0)
     issueSolved = IntegerField(default=0)
@@ -45,6 +47,7 @@ class UserSprintHistory(baseModel):
     class Meta:
         primary_key = CompositeKey(
             "user",
+            "repository",
             "startDate",
             "endDate"
         )

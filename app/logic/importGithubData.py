@@ -1,18 +1,21 @@
 import yaml
 import requests
+from flask import current_app
 
 class GitHub:
     def __init__(self):
-        with open("app/config/secret_config.yaml", "r") as f: # this should be more dynamic
-            config = yaml.safe_load(f)
-        
-        self.token = config["github"]["token"]
-        self.organization = config["github"]["organization"]
+        config = current_app.config["github"]
+
+        self.token = config["token"]
+        self.organization = config["organization"]
         self.baseUrl = "https://api.github.com"
+
         self.headers = {
             "Authorization": f"Bearer {self.token}",
             "Accept": "application/vnd.github+json"
         }
+        self.session = requests.Session()
+        self.session.headers.update(self.headers)
 
     def pullData(self, endpoint, **params):
         url = f"{self.baseUrl}/{endpoint}"
@@ -21,9 +24,8 @@ class GitHub:
         data = []
 
         while url:
-            response = requests.get(
+            response = self.session.get(
                 url,
-                headers=self.headers,
                 params=params,
                 timeout=30
             )
