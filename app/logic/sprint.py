@@ -1,5 +1,5 @@
-from datetime import datetime, timezone, timedelta
-from app.models import GitHubUser, GitHubRepository, mainDB, UserSprintHistory
+from datetime import datetime, timezone
+from app.models import GitHubUser, mainDB, UserSprintHistory
 from peewee import fn
 from requests.exceptions import HTTPError
 
@@ -67,22 +67,13 @@ class Sprint:
             if ( response is not None and response.status_code == 409 and "empty" in response.text.lower()):
                 return
             raise
+
         for commit in commits:
-                    self.incrementMetric(
-                        commit.get("author"),
-                        "commits",
-                        commit["commit"]["committer"]["date"]
-                    )
-
-    def collectSprintActivity(self):
-        self.activity = {user.githubId: self.initializeSprintMetrics() for user in GitHubUser.select()}
-
-        for repo in GitHubRepository.select():
-            self.collectCommits(repo.name)
-            self.collectIssues(repo.name)
-            self.collectPullRequests(repo.name)
-            self.collectReviewComments(repo.name)
-        return self.activity
+            self.incrementMetric(
+                commit.get("author"),
+                "commits",
+                commit["commit"]["committer"]["date"]
+            )
 
     def collectIssues(self, repo):
         issues = self.github.getIssues(repo, since=self.formatDateTime(self.startDate))
@@ -151,26 +142,27 @@ class Sprint:
             self.incrementMetric(event.get("requested_reviewer"), "reviewsRequested", event.get("created_at") )
 
     def collectRepositoryActivity(self, repository):
-            self.activity = {
-                user.githubId: self.initializeSprintMetrics()
-                for user in GitHubUser.select()
-            }
+        self.activity = {
+            user.githubId: self.initializeSprintMetrics()
+            for user in GitHubUser.select()
+        }
 
-            self.collectCommits(repository.name)
-            self.collectIssues(repository.name)
-            self.collectPullRequests(repository.name)
-            self.collectReviewComments(repository.name)
+        self.collectCommits(repository.name)
+        self.collectIssues(repository.name)
+        self.collectPullRequests(repository.name)
+        self.collectReviewComments(repository.name)
 
-            return self.activity
+        return self.activity
 
-    def saveHistory(self):
-        activity = self.collectSprintActivity(repository)
+    def saveHistory(self, repository):
+        activity = self.collectRepositoryActivity(repository)
 
         with mainDB.atomic():
             for userId, metrics in activity.items():
                 UserSprintHistory.insert(user=userId, repository=repository.githubId, startDate=self.startDate, endDate=self.endDate, **metrics
                 ).on_conflict( preserve=[ getattr(UserSprintHistory, field) for field in metrics ]
                 ).execute()
+
         return activity
 
     def getAggregatedActivity(self, excludedUsers=None):
@@ -186,12 +178,14 @@ class Sprint:
             for user in GitHubUser.select()
             if user.githubId not in excludedUsers
         }
+
         aggregatedFields = [
             fn.SUM(
                 getattr(UserSprintHistory, field)
             ).alias(field)
             for field in metricFields
         ]
+
         histories = (
             UserSprintHistory
             .select(UserSprintHistory.user, *aggregatedFields )
@@ -211,4 +205,5 @@ class Sprint:
                 results[userId][field] = int(
                     history[field] or 0
                 )
+
         return sorted( results.values(), key=lambda user: user["username"].lower() )
