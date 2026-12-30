@@ -1,16 +1,31 @@
 from datetime import datetime, timezone, timedelta
 from app.models import GitHubUser, GitHubRepository, mainDB, UserSprintHistory
-
+from peewee import fn
+from requests.exceptions import HTTPError
 
 class Sprint:
-    def __init__(self, github, startDate, endDate):
-        if startDate > endDate:
-            raise ValueError("Invalid sprint date range")
-
+    def __init__(self, github, startDate, endDate, repositories):
         self.github = github
-        self.startDate = startDate
-        self.endDate = endDate
+        self.startDate = self.normalizeDateTime(startDate)
+        self.endDate = self.normalizeDateTime(endDate)
+        if self.startDate >= self.endDate:
+            raise ValueError("Invalid sprint date range")
+        self.repositories = list(repositories)
+        if not self.repositories:
+            raise ValueError("Select at least one repository")
         self.activity = {}
+
+    def normalizeDateTime(self, value):
+        if isinstance(value, str):
+            value = datetime.fromisoformat( value.replace("Z", "+00:00") )
+
+        if value.tzinfo is None:
+            raise ValueError("Timezone is required")
+
+        return value.astimezone( timezone.utc ).replace(tzinfo=None)
+
+    def formatDateTime(self, value):
+        return value.replace( tzinfo=timezone.utc ).isoformat().replace("+00:00", "Z")
 
     def initializeSprintMetrics(self):
         return {
@@ -28,24 +43,36 @@ class Sprint:
     def withinSprint(self, value):
         if not value:
             return False
-        activityDate = datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc).date()
+        activityDate = self.normalizeDateTime(value)
+        return self.startDate <= activityDate < self.endDate
 
-        return self.startDate <= activityDate <= self.endDate
+    def incrementMetric(self, user, metric, timestamp):
+        if not user:
+            return
+
+        userId = user["id"]
+
+        if userId not in self.activity:
+            return
+
+        if self.withinSprint(timestamp):
+            self.activity[userId][metric] += 1
 
     def collectCommits(self, repo):
-        commits = self.github.getCommits(
-            repo,
-            since=f"{self.startDate}T00:00:00Z",
-            until=f"{self.endDate + timedelta(days=1)}T00:00:00Z"
-        )
+        try:
+            commits = self.github.getCommits( repo, since=self.formatDateTime(self.startDate), until=self.formatDateTime(self.endDate))
+
+        except HTTPError as error:
+            response = error.response
+            if ( response is not None and response.status_code == 409 and "empty" in response.text.lower()):
+                return
+            raise
         for commit in commits:
-            author = commit.get("author")
-            if not author:
-                continue
-            userId = author["id"]
-            committedAt = commit["commit"]["committer"]["date"]
-            if userId in self.activity and self.withinSprint(committedAt):
-                self.activity[userId]["commits"] += 1
+                    self.incrementMetric(
+                        commit.get("author"),
+                        "commits",
+                        commit["commit"]["committer"]["date"]
+                    )
 
     def collectSprintActivity(self):
         self.activity = {user.githubId: self.initializeSprintMetrics() for user in GitHubUser.select()}
@@ -58,42 +85,29 @@ class Sprint:
         return self.activity
 
     def collectIssues(self, repo):
-        issues = self.github.getIssues(repo, since=f"{self.startDate}T00:00:00Z")
+        issues = self.github.getIssues(repo, since=self.formatDateTime(self.startDate))
 
         for issue in issues:
-            author = issue.get("user")
-
-            if (author and author["id"] in self.activity and self.withinSprint(issue["created_at"])):
-                self.activity[author["id"]]["issueCreated"] += 1
-
-            if (issue["state"] == "closed" and issue.get("state_reason") == "completed" and self.withinSprint(issue["closed_at"])):
+            self.incrementMetric( issue.get("user"), "issueCreated", issue["created_at"])
+            if ( issue["state"] == "closed" and issue.get("state_reason") == "completed" ):
                 for assignee in issue.get("assignees", []):
-                    userId = assignee["id"]
-
-                    if userId in self.activity:
-                        self.activity[userId]["issueSolved"] += 1
+                    self.incrementMetric( assignee, "issueSolved", issue.get("closed_at"))
 
     def collectPullRequests(self, repo):
         pullRequests = self.github.getPullRequests(repo)
 
         for pr in pullRequests:
-            author = pr.get("user")
+            createdAt = self.normalizeDateTime( pr["created_at"] )
+            if createdAt >= self.endDate:
+                continue
             pullNumber = pr["number"]
-
-            if (author and author["id"] in self.activity and self.withinSprint(pr["created_at"]) ):
-                self.activity[author["id"]]["pullRequestsCreated"] += 1
-
+            self.incrementMetric(pr.get("user"), "pullRequestsCreated", pr["created_at"])
             if self.withinSprint(pr.get("merged_at")):
-                details = self.github.getPullRequest(repo, pullNumber)
-
-                mergedBy = details.get("merged_by")
-
-                if mergedBy and mergedBy["id"] in self.activity:
-                    self.activity[mergedBy["id"]]["pullRequestsMergedByUser"] += 1
-
+                details = self.github.getPullRequest(repo,pullNumber)
+                self.incrementMetric( details.get("merged_by"), "pullRequestsMergedByUser", pr["merged_at"] )
             self.collectReviews(repo, pullNumber)
-            self.collectPullRequestComments(repo, pullNumber)
-            self.collectReviewRequests(repo, pullNumber)        
+            self.collectPullRequestComments( repo, pullNumber)
+            self.collectReviewRequests( repo, pullNumber )
 
     def collectReviews(self, repo, pullNumber):
         reviews = self.github.getReviews(repo, pullNumber)
@@ -101,13 +115,10 @@ class Sprint:
 
         for review in reviews:
             reviewer = review.get("user")
-
             if not reviewer:
                 continue
-
             if review["state"] == "PENDING":
                 continue
-
             if self.withinSprint(review.get("submitted_at")):
                 reviewers.add(reviewer["id"])
 
@@ -119,23 +130,17 @@ class Sprint:
         comments = self.github.getPullRequestComments(
             repo,
             pullNumber,
-            since=f"{self.startDate}T00:00:00Z"
+            since=self.formatDateTime(self.startDate)
         )
 
         for comment in comments:
-            author = comment.get("user")
-
-            if (author and author["id"] in self.activity and self.withinSprint(comment["created_at"]) ):
-                self.activity[author["id"]]["pullRequestComments"] += 1
+            self.incrementMetric(comment.get("user"), "pullRequestComments", comment["created_at"] )
 
     def collectReviewComments(self, repo):
-        comments = self.github.getReviewComments( repo, since=f"{self.startDate}T00:00:00Z" )
+        comments = self.github.getReviewComments( repo, since=self.formatDateTime(self.startDate) )
 
         for comment in comments:
-            author = comment.get("user")
-
-            if ( author and author["id"] in self.activity and self.withinSprint(comment["created_at"]) ):
-                self.activity[author["id"]]["reviewComments"] += 1
+            self.incrementMetric( comment.get("user"), "reviewComments", comment["created_at"] )
 
     def collectReviewRequests(self, repo, pullNumber):
         timeline = self.github.getPullRequestTimeline( repo, pullNumber )
@@ -143,22 +148,67 @@ class Sprint:
         for event in timeline:
             if event.get("event") != "review_requested":
                 continue
+            self.incrementMetric(event.get("requested_reviewer"), "reviewsRequested", event.get("created_at") )
 
-            if not self.withinSprint(event.get("created_at")):
-                continue
+    def collectRepositoryActivity(self, repository):
+            self.activity = {
+                user.githubId: self.initializeSprintMetrics()
+                for user in GitHubUser.select()
+            }
 
-            reviewer = event.get("requested_reviewer")
+            self.collectCommits(repository.name)
+            self.collectIssues(repository.name)
+            self.collectPullRequests(repository.name)
+            self.collectReviewComments(repository.name)
 
-            if reviewer and reviewer["id"] in self.activity:
-                self.activity[reviewer["id"]]["reviewsRequested"] += 1
+            return self.activity
 
     def saveHistory(self):
-        activity = self.collectSprintActivity()
+        activity = self.collectSprintActivity(repository)
 
         with mainDB.atomic():
             for userId, metrics in activity.items():
-                UserSprintHistory.insert(user=userId, startDate=self.startDate, endDate=self.endDate, **metrics
+                UserSprintHistory.insert(user=userId, repository=repository.githubId, startDate=self.startDate, endDate=self.endDate, **metrics
                 ).on_conflict( preserve=[ getattr(UserSprintHistory, field) for field in metrics ]
                 ).execute()
-
         return activity
+
+    def getAggregatedActivity(self, excludedUsers=None):
+        excludedUsers = { int(userId) for userId in (excludedUsers or [])}
+        repositoryIds = [ repository.githubId for repository in self.repositories]
+        metricFields = self.initializeSprintMetrics()
+        results = {
+            user.githubId: {
+                "githubId": str(user.githubId),
+                "username": user.username,
+                **self.initializeSprintMetrics()
+            }
+            for user in GitHubUser.select()
+            if user.githubId not in excludedUsers
+        }
+        aggregatedFields = [
+            fn.SUM(
+                getattr(UserSprintHistory, field)
+            ).alias(field)
+            for field in metricFields
+        ]
+        histories = (
+            UserSprintHistory
+            .select(UserSprintHistory.user, *aggregatedFields )
+            .where(
+                (UserSprintHistory.repository.in_(repositoryIds)) &(UserSprintHistory.startDate == self.startDate ) &
+                ( UserSprintHistory.endDate == self.endDate)
+            )
+            .group_by(UserSprintHistory.user)
+            .dicts()
+        )
+
+        for history in histories:
+            userId = history["user"]
+            if userId not in results:
+                continue
+            for field in metricFields:
+                results[userId][field] = int(
+                    history[field] or 0
+                )
+        return sorted( results.values(), key=lambda user: user["username"].lower() )
